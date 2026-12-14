@@ -51,7 +51,7 @@ void success() {
     final f = PreviewFixture();
     await open(tester, f);
     expect(find.text('建议分类：服务合同'), findsOneWidget);
-    expect(find.text('候选案号（尚未匹配案件）'), findsOneWidget);
+    expect(find.text('候选案号（可在提取记录中查看匹配）'), findsOneWidget);
     expect(find.text('法律服务合同\n仅为虚构联调正文。'), findsOneWidget);
     await captureOnline(tester, fileName: 'client-ingestion-preview.png');
     await tap(tester, '按建议选择分类');

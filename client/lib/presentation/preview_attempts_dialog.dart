@@ -1,3 +1,5 @@
+import '../domain/saved_match.dart';
+import 'saved_match_dialog.dart';
 import 'package:flutter/material.dart';
 import '../domain/preview_attempts.dart';
 import '../domain/ingestion_preview.dart';
@@ -71,7 +73,7 @@ class _PreviewAttemptsDialogState extends State<PreviewAttemptsDialog> {
         Text(
           widget.offline
               ? '仅记录本次虚构体验，关闭应用清除；没有解析真实文件。'
-              : '保存处理状态和分类建议，不保存提取正文。查看记录不会重新提取或改变归档。',
+              : '保存处理状态、分类建议与加密的案号匹配记录，不保存提取正文。查看记录不会重新提取或改变归档。',
         ),
         const SizedBox(height: 12),
         if (result.items.isEmpty)
@@ -119,6 +121,20 @@ class _PreviewAttemptsDialogState extends State<PreviewAttemptsDialog> {
               widget.offline,
             ),
             child: const Text('查看已保存分类'),
+          ),
+        if (item.status == 'SUCCEEDED' && widget.repository is SavedMatches)
+          OutlinedButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              useRootNavigator: false,
+              builder: (_) => SavedMatchDialog(
+                repository: widget.repository as SavedMatches,
+                id: widget.id,
+                attemptId: item.id,
+                offline: widget.offline,
+              ),
+            ),
+            child: const Text('查看案号匹配'),
           ),
       ],
     ),

@@ -1,3 +1,4 @@
+import 'package:ruler_client/domain/saved_match.dart';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:ruler_client/domain/documents.dart';
@@ -29,6 +30,14 @@ Future<void> verifyPreviewAttempts(
   for (final item in page.items) {
     final saved = await api.classification(id, item.id);
     check(saved.state == 'RECORDED' && saved.ruleVersion == 'title-v1');
+    final match = await api.match(id, item.id);
+    check(
+      match.outcome ==
+          (saved.reason == 'TITLE_MATCH'
+              ? MatchOutcome.noMatch
+              : MatchOutcome.noNumber),
+    );
+    check(match.candidates.isEmpty);
     check(saved.reason == 'TITLE_MATCH' || saved.reason == 'NO_TITLE');
     check(
       saved.category ==
@@ -77,6 +86,10 @@ Future<void> verifyFailedAttempts(
   check((await api.attempts(receipt.id)).total == 2);
   for (final item in history.items) {
     final saved = await api.classification(receipt.id, item.id);
+    check(
+      (await api.match(receipt.id, item.id)).outcome ==
+          MatchOutcome.notAvailable,
+    );
     check(saved.state == 'NOT_AVAILABLE' && saved.category == null);
   }
 }

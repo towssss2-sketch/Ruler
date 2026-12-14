@@ -1,3 +1,4 @@
+import 'package:ruler_client/domain/saved_match.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
@@ -130,6 +131,9 @@ Future<void> previewReopen(
     await forbidden(() async {
       await ApiIngestionPreview(other).classification(id, ownAttempt.id);
     });
+    await forbidden(() async {
+      await ApiIngestionPreview(other).match(id, ownAttempt.id);
+    });
     await reopened.logout();
     await other.logout();
   } finally {
@@ -149,6 +153,16 @@ Future<void> confirmSuggestion(
   final repository = ApiRepository(session);
   final target = await repository.createCase(number, '虚构正文确认', '虚构法院', '虚构甲');
   try {
+    final api = ApiIngestionPreview(session);
+    final old = (await api.attempts(id)).items.first;
+    check((await api.match(id, old.id)).outcome == MatchOutcome.changed);
+    final fresh = await api.preview(id);
+    final candidates = await api.match(id, fresh.attemptId);
+    check(
+      candidates.outcome == MatchOutcome.single &&
+          candidates.candidates.single.id == target.id,
+    );
+    check((await ApiIngestion(session).detail(id)).status == 'PENDING_MATCH');
     final matchedId = await verifyCaseNumberMatch(
       session,
       number,

@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart';
+import '../domain/case_fields.dart';
+import '../domain/experience.dart';
+import '../domain/saved_match.dart';
 import '../domain/ingestion_preview.dart';
 import '../domain/ingestion.dart';
 import '../domain/online.dart';
@@ -6,8 +10,49 @@ import '../domain/saved_classification.dart';
 
 /// 固定虚构正文，仅用于离线点击体验，不读取设备或声称执行 PDF 解析。
 class MemoryIngestionPreview
-    implements IngestionPreview, PreviewAttempts, SavedClassifications {
-  MemoryIngestionPreview(this.inbox);
+    implements
+        IngestionPreview,
+        PreviewAttempts,
+        SavedClassifications,
+        SavedMatches {
+  MemoryIngestionPreview(this.inbox, [this.cases]);
+  final ExperienceRepository? cases;
+  static const _number = '(2026)虚构民初90号';
+  final _matches = <String, SavedMatch>{};
+
+  Future<SavedMatch> _current(String attemptId) async {
+    final items = await cases?.load() ?? <ExperienceCase>[];
+    final rows =
+        items
+            .where((c) => normalizeCaseNumber(c.caseNo) == _number)
+            .take(21)
+            .map((c) => (id: c.id, caseNo: _number, court: c.court))
+            .toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+    if (rows.length > 20) return SavedMatch(attemptId, MatchOutcome.caseLimit);
+    return SavedMatch(attemptId, switch (rows.length) {
+      0 => MatchOutcome.noMatch,
+      1 => MatchOutcome.single,
+      _ => MatchOutcome.multiple,
+    }, rows);
+  }
+
+  @override
+  Future<SavedMatch> match(String id, String attemptId) async {
+    final saved = _matches[attemptId];
+    if (saved == null ||
+        (await inbox.detail(id)).file == null ||
+        !(_history[id] ?? []).any((row) => row.id == attemptId)) {
+      throw const ApiFailure('这份材料没有对应的匹配记录。');
+    }
+    final current = await _current(attemptId);
+    if (saved.outcome != current.outcome ||
+        !listEquals(saved.candidates, current.candidates)) {
+      return SavedMatch(attemptId, MatchOutcome.changed);
+    }
+    return current;
+  }
+
   final IngestionRepository inbox;
   int _attempt = 0;
   final _history = <String, List<PreviewAttempt>>{};
@@ -44,6 +89,7 @@ class MemoryIngestionPreview
     if (item.file == null) throw const ApiFailure('这份材料没有附件。');
     final attemptId = 'demo-preview-${++_attempt}',
         now = DateTime.now().toUtc();
+    _matches[attemptId] = await _current(attemptId);
     (_history[id] ??= []).insert(
       0,
       PreviewAttempt(
@@ -69,7 +115,7 @@ class MemoryIngestionPreview
       suggestion: PreviewSuggestion(
         category: 'SERVICE_CONTRACT',
         reason: 'TITLE_MATCH',
-        caseNumbers: ['(2026)虚构民初90号'],
+        caseNumbers: [_number],
       ),
     );
   }
