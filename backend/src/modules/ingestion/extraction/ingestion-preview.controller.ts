@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthPrincipal, CurrentUser } from '../../auth/auth-decorators';
@@ -6,6 +6,7 @@ import { emptyIngestionInput } from '../ingestion-input';
 import { IngestionPreview, IngestionPreviewService } from './ingestion-preview.service';
 
 import { PreviewAttemptService } from './preview-attempt.service';
+import { MatchView } from './preview-match';
 import { PreviewAttemptPage } from './preview-attempt-view';
 import { previewAttemptQuery } from './preview-attempt-input';
 
@@ -19,6 +20,15 @@ export class IngestionPreviewController {
   history(@CurrentUser() user: AuthPrincipal, @Param('id', new ParseUUIDPipe()) id: string,
     @Req() request: Request): Promise<PreviewAttemptPage> {
     return this.attempts.history(user.userId, id, previewAttemptQuery(request.originalUrl));
+  }
+
+  /** 不接受外部案号、用户或案件覆盖。 */
+  @Get(':id/preview-attempts/:attemptId/match') @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: '核对本人提取记录的案号匹配候选，仍须手动选择并确认归档' })
+  match(@CurrentUser() user: AuthPrincipal, @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('attemptId', new ParseUUIDPipe()) attemptId: string, @Req() request: Request): Promise<MatchView> {
+    if (request.originalUrl.includes('?')) throw new BadRequestException();
+    return this.attempts.match(user.userId, id, attemptId);
   }
 
   /** 本人原件按需提取，不接受外部 URL、密钥、正文、分类或归属覆盖。 */

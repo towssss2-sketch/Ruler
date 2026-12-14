@@ -1,10 +1,8 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { app, baseUrl, login, register, repository, request } from '../auth/fixture';
-import { installDocumentFixture, uploadInput } from '../document/fixture';
-import { storageFetch } from '../storage/minio-fixture';
-import { complete } from './file-fixture';
-import { fictionalDocx } from './text-fixtures';
-import { DOCX_MIME } from '../../src/modules/ingestion/extraction/extraction-result';
+import { EncryptionService } from '../../src/encryption.service';
+import { randomUUID } from 'node:crypto';
+import { app, baseUrl, login, repository, request } from '../auth/fixture';
+import { installDocumentFixture } from '../document/fixture';
+import { docxFixture as fixture } from './file-fixture';
 import { PreviewAttemptService } from '../../src/modules/ingestion/extraction/preview-attempt.service';
 import { PreviewClassificationService } from '../../src/modules/ingestion/extraction/preview-classification.service';
 import { PrismaRepository } from '../../src/prisma.repository';
@@ -13,16 +11,6 @@ import * as rules from '../../src/modules/ingestion/extraction/document-rules';
 installDocumentFixture();
 afterEach((): void => { jest.restoreAllMocks(); });
 
-async function fixture(text: string): Promise<{ userId: string; access: string; id: string; email: string }> {
-  const owner = await register(), access = (await login(owner)).accessToken, bytes = fictionalDocx(text);
-  const offer = await request('/ingestion/files/presign', uploadInput({ fileName: '虚构分类.docx', mimeType: DOCX_MIME,
-    sizeBytes: bytes.length, contentMd5: createHash('md5').update(bytes).digest('base64') }), access);
-  expect(offer.status).toBe(201);
-  const upload = await storageFetch(offer.data.url as string, { method: 'PUT', headers: offer.data.headers as Record<string, string>, body: Uint8Array.from(bytes) });
-  expect(upload.status).toBe(200); await upload.arrayBuffer();
-  const received = await complete(access, offer.data.uploadId as string); expect(received.status).toBe(201);
-  return { userId: owner.id, access, id: received.data.id as string, email: owner.email };
-}
 function path(id: string, attemptId: string): string { return `/ingestion/${id}/preview-attempts/${attemptId}/classification`; }
 
 describe('规则分类结果持久化', (): void => {
@@ -43,7 +31,7 @@ describe('规则分类结果持久化', (): void => {
     expect((await request(path(f.id, attemptId), undefined, access)).data).toEqual(expected);
     const fresh = new PrismaRepository();
     try {
-      expect(await new PreviewClassificationService(fresh, new PreviewAttemptService(fresh)).read(f.userId, f.id, attemptId)).toEqual(expected);
+      expect(await new PreviewClassificationService(fresh, new PreviewAttemptService(fresh, app.get(EncryptionService))).read(f.userId, f.id, attemptId)).toEqual(expected);
     } finally { await fresh.onModuleDestroy(); }
     const saved = await repository.db.ingestionPreviewAttempt.findUniqueOrThrow({ where: { id: attemptId } });
     expect(saved).toMatchObject({ classificationCategory: category, classificationReason: 'TITLE_MATCH', classificationRuleVersion: 'title-v1' });
@@ -126,7 +114,7 @@ describe('规则分类结果持久化', (): void => {
         const result = await request(`/ingestion/${f.id}/preview`, {}, f.access);
         expect(result.status).toBe(500); expect(result.raw.includes('仅用于回滚')).toBe(false);
         const row = await repository.db.ingestionPreviewAttempt.findFirstOrThrow({ where: { ingestionId: f.id } });
-        expect(row).toMatchObject({ status: 'RUNNING', classificationCategory: null, classificationReason: null, classificationRuleVersion: null });
+        expect(row).toMatchObject({ status: 'RUNNING', matchSnapshot: null, classificationCategory: null, classificationReason: null, classificationRuleVersion: null });
         expect((await request(path(f.id, row.id), undefined, f.access)).data.state).toBe('NOT_AVAILABLE');
         expect(await repository.db.auditLog.count({ where: { resourceId: f.id, action: 'INGESTION_PREVIEW_FINISHED' } })).toBe(0);
       } finally { await repository.db.$executeRaw`DROP TRIGGER ruler_test_classification_audit ON "AuditLog"`; }

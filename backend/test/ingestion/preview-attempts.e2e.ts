@@ -1,3 +1,4 @@
+import { EncryptionService } from '../../src/encryption.service';
 import { randomUUID, createHash } from 'node:crypto';
 import { Account, app, baseUrl, login, register, repository, request } from '../auth/fixture';
 import { installDocumentFixture, storage, uploadInput } from '../document/fixture';
@@ -75,7 +76,7 @@ describe('提取记录持久化与中断恢复', (): void => {
     expect((await history('?page=4&pageSize=1')).data.items).toEqual([]);
   });
   it('独立服务实例共用数据库槽位；读取处理中状态不触发第二次解析，完成后可再次申请', async (): Promise<void> => {
-    const first = app.get(PreviewAttemptService), second = new PreviewAttemptService(repository);
+    const first = app.get(PreviewAttemptService), second = new PreviewAttemptService(repository, app.get(EncryptionService));
     const attempt = await first.begin(owner.id, id);
     expect((await history()).data.items).toMatchObject([{ status: 'RUNNING', retryable: false, finishedAt: null }]);
     await expect(second.begin(owner.id, id)).rejects.toMatchObject({ status: 429 });
@@ -88,7 +89,7 @@ describe('提取记录持久化与中断恢复', (): void => {
     const oldId = await abandoned();
     const freshRepository = new PrismaRepository();
     try {
-      const fresh = new PreviewAttemptService(freshRepository);
+      const fresh = new PreviewAttemptService(freshRepository, app.get(EncryptionService));
       const result = await fresh.history(owner.id, id, { page: '1', pageSize: '20' });
       expect(result.items[0]).toMatchObject({ id: oldId, status: 'INTERRUPTED', retryable: true });
       expect((await repository.db.ingestionPreviewAttempt.findUniqueOrThrow({ where: { id: oldId } })).status).toBe('RUNNING');
