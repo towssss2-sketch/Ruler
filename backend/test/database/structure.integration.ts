@@ -6,7 +6,7 @@ afterAll(async (): Promise<void> => { await client.$disconnect(); });
 describe('迁移后的实际数据库结构', (): void => {
   it('全部业务、鉴权、上传票据及探针表均实际存在，列名与 Prisma 一致', async (): Promise<void> => {
     const rows = await client.$queryRaw<Array<{ table_name: string; column_name: string; udt_name: string }>>`
-      SELECT table_name, column_name, udt_name FROM information_schema.columns
+      SELECT table_name::text AS table_name, column_name::text AS column_name, udt_name::text AS udt_name FROM information_schema.columns
       WHERE table_schema = current_schema()
     `;
     for (const model of Prisma.dmmf.datamodel.models) {
@@ -25,7 +25,7 @@ describe('迁移后的实际数据库结构', (): void => {
     'Case_active_identity', 'Document_one_current_version',
   ])('所需索引 %s 已实际建立', async (name: string): Promise<void> => {
     const rows = await client.$queryRaw<Array<{ indexname: string }>>`
-      SELECT indexname FROM pg_indexes WHERE schemaname=current_schema() AND indexname=${name}
+      SELECT indexname::text AS indexname FROM pg_indexes WHERE schemaname=current_schema() AND indexname=${name}
     `;
     expect(rows).toHaveLength(1);
   });

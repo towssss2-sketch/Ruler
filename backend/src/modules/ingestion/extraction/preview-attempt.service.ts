@@ -5,6 +5,8 @@ import { BizException } from '../../../biz-exception';
 import { PrismaRepository } from '../../../prisma.repository';
 import { PageInput } from '../../case/case-input';
 import { lockIngestionOwner } from '../ingestion-file-policy';
+import { EncryptionService } from '../../../encryption.service';
+import { MatchView, readMatch, recordMatch } from './preview-match';
 import { ExtractionResult } from './extraction-result';
 import { suggestDocument } from './document-rules';
 import { PreviewAttemptPage, previewAttemptView } from './preview-attempt-view';
@@ -12,7 +14,7 @@ import { PreviewAttemptPage, previewAttemptView } from './preview-attempt-view';
 /** 原件提取尝试独立于归档状态；数据库租期避免重启后永久卡住及迟到覆写。 */
 @Injectable()
 export class PreviewAttemptService {
-  constructor(private readonly repository: PrismaRepository) {}
+  constructor(private readonly repository: PrismaRepository, private readonly cipher: EncryptionService) {}
 
   /** 短事务原子取得用户解析槽位；过期失败保留，正文不入库。 */
   async begin(userId: string, id: string): Promise<{ attemptId: string; file: IngestionFile }> {
@@ -50,8 +52,11 @@ export class PreviewAttemptService {
       if (row.leaseExpiresAt <= now) { await this.interrupt(tx, row); return false; }
       const reason = result.state === 'MANUAL_REQUIRED' ? result.reason : null;
       const classification = result.state === 'TEXT' ? suggestDocument(result.text) : null;
+      const matchSnapshot = classification ? await recordMatch(tx, this.cipher, row, classification) : null;
+      const finishedAt = await this.now(tx);
+      if (row.leaseExpiresAt <= finishedAt) { await this.interrupt(tx, row); return false; }
       await tx.ingestionPreviewAttempt.update({ where: { id: attemptId }, data: {
-        status: result.state === 'TEXT' ? 'SUCCEEDED' : 'MANUAL_REQUIRED', reason, finishedAt: now,
+        status: result.state === 'TEXT' ? 'SUCCEEDED' : 'MANUAL_REQUIRED', reason, finishedAt, matchSnapshot,
         classificationCategory: classification?.category ?? null,
         classificationReason: classification?.reason ?? null,
         classificationRuleVersion: classification?.ruleVersion ?? null } });
@@ -61,6 +66,16 @@ export class PreviewAttemptService {
     });
     if (accepted === 'DENIED') throw new ForbiddenException();
     if (!accepted) throw new BizException(40920, '本次提取已中断，请查看处理记录后重新提取', 409);
+  }
+
+  /** 只读同一数据库快照，核对账号、原件、尝试，再复核候选。 */
+  async match(userId: string, ingestionId: string, attemptId: string): Promise<MatchView> {
+    return this.repository.db.$transaction(async (tx) => {
+      await this.active(tx, userId, ingestionId);
+      const row = await tx.ingestionPreviewAttempt.findFirst({ where: { id: attemptId, ingestionId, userId } });
+      if (!row) throw new ForbiddenException();
+      return readMatch(tx, this.cipher, row);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   /** 只读有界分页，同一快照计数；实时授权，不返回正文、对象键或租期内部字段。 */

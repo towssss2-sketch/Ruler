@@ -1,4 +1,4 @@
-// 保存提取状态与最小规则分类元数据，不存正文、案号或对象地址。
+// 不保存正文或对象地址。匹配复核所需的案号仅在加密快照中保存。
 enum PreviewAttemptStatus {
   RUNNING
   SUCCEEDED
@@ -18,6 +18,8 @@ model IngestionPreviewAttempt {
   classificationCategory    DocumentCategory?
   classificationReason      String? @db.VarChar(32)
   classificationRuleVersion String? @db.VarChar(32)
+  /// @sensitive @encrypted 本次规范案号、匹配结论和候选集摘要。
+  matchSnapshot             Bytes?  @db.ByteA
 
   file IngestionFile @relation(fields: [ingestionId, userId], references: [ingestionId, userId], onDelete: Restrict)
 

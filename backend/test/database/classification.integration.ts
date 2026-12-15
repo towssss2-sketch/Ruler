@@ -49,3 +49,21 @@ it('结束后分类不可篡改/删除，旧成功记录不能伪造回填分类
   await expect(client.ingestionPreviewAttempt.update({ where: { id: old.id }, data: {
     classificationRuleVersion: 'title-v1', classificationReason: 'NO_TITLE' } })).rejects.toThrow();
 });
+
+it('匹配快照限成功分类、密文格式与长度，旧记录不可回填、终态不可改写', async (): Promise<void> => {
+  const data = { ...await fixture(), status: 'SUCCEEDED' as const };
+  const classified = { ...data, classificationRuleVersion: 'title-v1', classificationReason: 'NO_TITLE' };
+  const matchSnapshot = cipher.encrypt('虚构匹配快照', 'fixture:match');
+  for (const change of [
+    { ...data, matchSnapshot }, { ...classified, matchSnapshot: new Uint8Array(50) },
+    { ...classified, matchSnapshot: matchSnapshot.slice(0, 32) },
+    { ...classified, matchSnapshot: cipher.encrypt('x'.repeat(4096), 'fixture:match') },
+    { ...data, status: 'RUNNING' as const, finishedAt: null, matchSnapshot },
+    { ...data, status: 'MANUAL_REQUIRED' as const, reason: 'TIMEOUT', matchSnapshot },
+  ]) await expect(client.ingestionPreviewAttempt.create({ data: change })).rejects.toThrow();
+  const old = await client.ingestionPreviewAttempt.create({ data: classified });
+  expect(old.matchSnapshot).toBeNull();
+  await expect(client.ingestionPreviewAttempt.update({ where: { id: old.id }, data: { matchSnapshot } })).rejects.toThrow();
+  const saved = await client.ingestionPreviewAttempt.create({ data: { ...classified, matchSnapshot } });
+  await expect(client.ingestionPreviewAttempt.update({ where: { id: saved.id }, data: { matchSnapshot: null } })).rejects.toThrow();
+});

@@ -41,8 +41,9 @@ export async function verifyPreviousAttempts(client, fixture) {
   const rows = await client.ingestionPreviewAttempt.findMany({ where: { ingestionId: fixture.ingestionId }, orderBy: { id: 'asc' } });
   assert.equal(rows.length, 2);
   for (let i = 0; i < rows.length; i++) {
-    const { classificationCategory, classificationReason, classificationRuleVersion, ...old } = rows[i];
+    const { classificationCategory, classificationReason, classificationRuleVersion, matchSnapshot, ...old } = rows[i];
     assert.deepEqual([classificationCategory, classificationReason, classificationRuleVersion], [null, null, null]);
+    assert.equal(matchSnapshot, null);
     assert.deepEqual(old, fixture.rows[i]);
   }
   const record = await client.ingestionRecord.findUniqueOrThrow({ where: { id: fixture.ingestionId } });
