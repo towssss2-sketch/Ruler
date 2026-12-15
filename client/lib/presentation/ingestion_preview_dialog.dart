@@ -140,7 +140,7 @@ class _IngestionPreviewDialogState extends State<IngestionPreviewDialog> {
       const Text('建议需要人工核对；不自动选择案件或生成法律期限。'),
       if (suggestion.caseNumbers.isNotEmpty) ...[
         const SizedBox(height: 12),
-        const Text('候选案号（尚未匹配案件）'),
+        const Text('候选案号（可在提取记录中查看匹配）'),
         for (final number in suggestion.caseNumbers) Text(number),
         if (suggestion.truncated) const Text('案号较多，仅显示前 10 个，请核对完整原件。'),
       ],

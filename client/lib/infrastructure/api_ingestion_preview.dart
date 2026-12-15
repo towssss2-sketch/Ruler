@@ -1,3 +1,5 @@
+import '../domain/saved_match.dart';
+import 'saved_match_wire.dart';
 import '../domain/documents.dart';
 import '../domain/ingestion_preview.dart';
 import '../domain/online.dart';
@@ -10,9 +12,22 @@ import 'saved_classification_wire.dart';
 const _invalidPreview = ApiFailure('正文预览响应格式异常，请稍后重试。');
 
 class ApiIngestionPreview
-    implements IngestionPreview, PreviewAttempts, SavedClassifications {
+    implements
+        IngestionPreview,
+        PreviewAttempts,
+        SavedClassifications,
+        SavedMatches {
   ApiIngestionPreview(this.session);
   final ApiSession session;
+
+  @override
+  Future<SavedMatch> match(String id, String attemptId) async => readSavedMatch(
+    await session.request(
+      'GET',
+      '/ingestion/${Uri.encodeComponent(id)}/preview-attempts/${Uri.encodeComponent(attemptId)}/match',
+    ),
+    attemptId,
+  );
   @override
   Future<SavedClassification> classification(
     String id,

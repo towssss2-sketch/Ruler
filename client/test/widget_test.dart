@@ -19,6 +19,7 @@ void main() {
     await tester.tap(find.text('查看本次交付范围'));
     await tester.pumpAndSettle();
     expect(find.textContaining('本页面离线可用'), findsOneWidget);
+    expect(find.textContaining('查看候选不会自动归档'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('欢迎使用 RULER'), findsOneWidget);

@@ -1,3 +1,4 @@
+import 'package:ruler_client/application/experience_provider.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -155,6 +156,9 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final container = ProviderContainer();
     addTearDown(container.dispose);
+    await container
+        .read(experienceRepositoryProvider)
+        .create('(2026)虚构民初90号', '虚构归档纠纷', '虚构法院');
     await container.read(experienceIngestionProvider).addFileExample();
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -190,6 +194,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('查看或刷新不会重新提取，也不会自动归档。').hitTestable(), findsOneWidget);
     await tap(tester, '刷新分类');
+    await tap(tester, '返回记录');
+    await historyTap(tester, '查看案号匹配');
+    expect(find.text('虚构案号匹配'), findsOneWidget);
+    expect(find.text('虚构法院'), findsOneWidget);
+    await captureOnline(tester, fileName: 'client-saved-match-demo.png');
+    await tester.ensureVisible(find.textContaining('关闭应用后清除'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('关闭应用后清除').hitTestable(), findsOneWidget);
+    await tap(tester, '刷新匹配');
     await tap(tester, '返回记录');
     await tap(tester, '关闭');
     await tester.pageBack();

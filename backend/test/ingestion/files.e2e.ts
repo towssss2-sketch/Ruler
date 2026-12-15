@@ -122,6 +122,15 @@ describe('文件待定区真实 HTTP、数据库和 MinIO', (): void => {
     }
   });
   it('清理保留已接收/忽略/软删原件，删除重复副本和未完成上传，失败可重试', async (): Promise<void> => {
+    // 各测试套件共用临时 schema，提取场景会留下其他账号的票据。先按真实每批 10 条处理积压，
+    // 再创建本例四份材料，让第一次删除故障确实落在本例，保留所有重试和原件断言。
+    const backlog = await repository.db.ingestionUpload.count({ where: { cleanedAt: null } });
+    for (let offset = 0; offset < backlog; offset += 10) {
+      const batch = await sweep();
+      expect(batch.failed).toBe(0);
+      expect(batch.cleaned).toBeLessThanOrEqual(10);
+    }
+    expect(await repository.db.ingestionUpload.count({ where: { cleanedAt: null } })).toBe(0);
     const canonical = await fileOffer(access); const id = (await complete(access, canonical.uploadId)).data.id as string;
     await request(`/ingestion/${id}/ignore`, {}, access);
     const duplicate = await fileOffer(access); await complete(access, duplicate.uploadId);
